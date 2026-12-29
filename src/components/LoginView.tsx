@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Lock, Wifi } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, ShieldCheck, Wifi } from 'lucide-react';
 import { apiRequest, fmtNumber, setStoredSession } from '../lib/api.ts';
-import { signInWithGoogle } from '../lib/firebase.ts';
+import { BOOTSTRAPPED_ADMIN_EMAIL, signInWithGoogle } from '../lib/firebase.ts';
+import { syncFirebaseSession } from '../lib/firestore-service.ts';
+import { DEMO_CLIENT_USER, DEMO_TECH_USER } from '../lib/demo-session.ts';
 import type { ExchangeRate, PortalRole, SessionUser } from '../types.ts';
 import { PWAInstallButton } from './PWAInstallPrompt.tsx';
 
@@ -9,21 +11,16 @@ interface LoginViewProps {
   onLogin: (token: string, user: SessionUser) => void;
 }
 
-const DEMO_ACCESS: Record<PortalRole, { id: string; pass: string; hint: string }> = {
-  admin: {
-    id: 'admin',
-    pass: 'FibraAdmin2026!',
-    hint: 'Demo admin: admin',
-  },
+const DEMO_ACCESS: Record<'tecnico' | 'cliente', { id: string; pass: string; hint: string }> = {
   tecnico: {
-    id: 'tecnico1',
-    pass: 'Tecnico2026!',
-    hint: 'Demo técnico: tecnico1',
+    id: DEMO_TECH_USER.username,
+    pass: DEMO_TECH_USER.password,
+    hint: `Demo técnico: ${DEMO_TECH_USER.username}`,
   },
   cliente: {
-    id: 'V-19452310',
-    pass: 'FibraDemo26',
-    hint: 'Demo cliente: V-19452310',
+    id: DEMO_CLIENT_USER.cedula,
+    pass: DEMO_CLIENT_USER.defaultPassword,
+    hint: `Demo cliente: ${DEMO_CLIENT_USER.cedula}`,
   },
 };
 
@@ -48,17 +45,20 @@ export function LoginView({ onLogin }: LoginViewProps) {
     setError('');
     setIdentifier('');
     setPassword('');
+    setShowPass(false);
   };
 
   const fillDemo = () => {
+    if (portal === 'admin') return;
     const demo = DEMO_ACCESS[portal];
     setIdentifier(demo.id);
     setPassword(demo.pass);
     setError('');
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleDemoSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (portal === 'admin') return;
     setError('');
     setLoading(true);
     try {
@@ -75,29 +75,61 @@ export function LoginView({ onLogin }: LoginViewProps) {
     }
   };
 
-  const handleGoogleAdmin = async () => {
+  const handleGoogleSignIn = async () => {
     setError('');
     setGoogleLoading(true);
     try {
       const cred = await signInWithGoogle();
+      const user = await syncFirebaseSession(cred.user);
       const idToken = await cred.user.getIdToken();
-      const res = await apiRequest<{ token: string; user: SessionUser }>('/api/auth/firebase', {
-        method: 'POST',
-        body: JSON.stringify({ idToken }),
-      });
-      setStoredSession(res.token, res.user);
-      onLogin(res.token, res.user);
+      setStoredSession(idToken, user);
+      onLogin(idToken, user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al autenticar con Google.');
+      setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.');
     } finally {
       setGoogleLoading(false);
     }
   };
 
+  const GoogleButton = ({ primary }: { primary?: boolean }) => (
+    <button
+      type="button"
+      disabled={googleLoading}
+      onClick={() => void handleGoogleSignIn()}
+      className={
+        primary
+          ? 'w-full flex items-center justify-center gap-2.5 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap'
+          : 'w-full flex items-center justify-center gap-2 py-2 px-4 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg transition-colors whitespace-nowrap'
+      }
+    >
+      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.24-.92 2.29-1.96 3v2.49h3.17c1.86-1.71 2.93-4.23 2.93-7.24 0-.4-.04-.79-.23-1.17Z"
+        />
+        <path
+          fill="currentColor"
+          d="M12.17 22c2.65 0 4.88-.88 6.5-2.38l-3.17-2.49c-.88.59-2 .94-3.33.94-2.56 0-4.73-1.73-5.5-4.05H3.39v2.57C5.01 19.8 8.32 22 12.17 22Z"
+          opacity=".85"
+        />
+        <path
+          fill="currentColor"
+          d="M6.67 14.02a5.88 5.88 0 0 1 0-3.79V7.66H3.39a9.83 9.83 0 0 0 0 8.93l3.28-2.57Z"
+          opacity=".7"
+        />
+        <path
+          fill="currentColor"
+          d="M12.17 6.18c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 3.24 14.82 2.25 12.17 2.25c-3.85 0-7.16 2.2-8.78 5.41l3.28 2.57c.77-2.32 2.94-4.05 5.5-4.05Z"
+          opacity=".9"
+        />
+      </svg>
+      <span>{googleLoading ? 'Conectando...' : 'Continuar con Google'}</span>
+    </button>
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-12">
       <div className="w-full max-w-[400px] space-y-6">
-        {/* Minimal Brand Header */}
         <div className="flex flex-col items-center text-center space-y-2">
           <div className="w-10 h-10 rounded-xl bg-slate-900 flex items-center justify-center">
             <Wifi className="w-5 h-5 text-white" />
@@ -106,9 +138,8 @@ export function LoginView({ onLogin }: LoginViewProps) {
           <p className="text-sm text-slate-500">Acceso al sistema</p>
         </div>
 
-        {/* Clean Single-Elevation Login Card */}
         <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-7 space-y-5">
-          {/* Portal Segmented Selector */}
+          {/* 3-Portal Selector */}
           <div
             role="tablist"
             aria-label="Seleccionar panel"
@@ -138,120 +169,125 @@ export function LoginView({ onLogin }: LoginViewProps) {
             ))}
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {error && (
-              <div
-                role="alert"
-                className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"
-              >
-                {error}
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="login-identifier"
-                className="block text-xs font-medium text-slate-700"
-              >
-                {portal === 'cliente' ? 'Cédula' : 'Usuario'}
-              </label>
-              <input
-                id="login-identifier"
-                type="text"
-                required
-                autoComplete="username"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder={
-                  portal === 'cliente'
-                    ? 'V-19452310'
-                    : portal === 'tecnico'
-                      ? 'tecnico1'
-                      : 'admin'
-                }
-                className={`w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors ${
-                  portal === 'cliente' ? 'font-mono' : ''
-                }`}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="login-password"
-                className="block text-xs font-medium text-slate-700"
-              >
-                Contraseña
-              </label>
-              <div className="relative">
-                <input
-                  id="login-password"
-                  type={showPass ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-3 py-2 pr-10 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPass((v) => !v)}
-                  aria-label={showPass ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                >
-                  {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap"
+          {error && (
+            <div
+              role="alert"
+              className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed"
             >
-              <span>{loading ? 'Ingresando...' : 'Iniciar sesión'}</span>
-              {!loading && <ArrowRight className="w-4 h-4" />}
-            </button>
-          </form>
+              {error}
+            </div>
+          )}
 
-          {portal === 'admin' && (
-            <div className="space-y-3 pt-1">
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-slate-200" />
-                </div>
-                <div className="relative flex justify-center text-[11px]">
-                  <span className="px-2.5 bg-white text-slate-400">o</span>
+          {portal === 'admin' ? (
+            <div className="space-y-4">
+              <div className="space-y-1 text-center">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Panel de Administración
+                </h2>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Conectado directamente a Firebase Firestore. Ingresa con tu cuenta de Google autorizada.
+                </p>
+              </div>
+              <GoogleButton primary />
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-center gap-2 text-[11px] text-slate-500">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Admin: {BOOTSTRAPPED_ADMIN_EMAIL}</span>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleDemoSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="login-identifier"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  {portal === 'cliente' ? 'Cédula' : 'Usuario'}
+                </label>
+                <input
+                  id="login-identifier"
+                  type="text"
+                  required
+                  autoComplete="username"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder={portal === 'cliente' ? DEMO_CLIENT_USER.cedula : DEMO_TECH_USER.username}
+                  className={`w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors ${
+                    portal === 'cliente' ? 'font-mono' : ''
+                  }`}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="login-password"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Contraseña
+                </label>
+                <div className="relative">
+                  <input
+                    id="login-password"
+                    type={showPass ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3 py-2 pr-10 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((v) => !v)}
+                    aria-label={showPass ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
               <button
-                type="button"
-                disabled={googleLoading}
-                onClick={handleGoogleAdmin}
-                className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg transition-colors whitespace-nowrap"
+                type="submit"
+                disabled={loading}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap"
               >
-                <Lock className="w-3.5 h-3.5 text-slate-400" />
                 <span>
-                  {googleLoading ? 'Conectando...' : 'Continuar con Google'}
+                  {loading
+                    ? 'Ingresando...'
+                    : portal === 'cliente'
+                      ? 'Ingresar como cliente'
+                      : 'Ingresar como técnico'}
                 </span>
+                {!loading && <ArrowRight className="w-4 h-4" />}
               </button>
-            </div>
-          )}
 
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="text-slate-400 font-mono">{DEMO_ACCESS[portal].hint}</span>
-            <button
-              type="button"
-              onClick={fillDemo}
-              className="font-medium text-blue-600 hover:text-blue-700 whitespace-nowrap"
-            >
-              Usar demo
-            </button>
-          </div>
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                <span className="text-slate-500 font-mono">{DEMO_ACCESS[portal].hint}</span>
+                <button
+                  type="button"
+                  onClick={fillDemo}
+                  className="font-medium text-blue-600 hover:text-blue-700 whitespace-nowrap"
+                >
+                  Usar demo
+                </button>
+              </div>
+              <div className="text-[11px] text-slate-400 text-center font-mono">
+                Clave demo: {DEMO_ACCESS[portal].pass}
+              </div>
+
+              <div className="relative pt-1">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-slate-200" />
+                </div>
+                <div className="relative flex justify-center text-[11px]">
+                  <span className="px-2 bg-white text-slate-400">o cuenta registrada</span>
+                </div>
+              </div>
+              <GoogleButton />
+            </form>
+          )}
         </div>
 
-        {/* Quiet Single-Line Exchange Rates */}
         {rates && (
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-slate-500">
             <span>BCV {fmtNumber(rates.bcvUsd)}</span>

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Database, Mail, Plus, X } from 'lucide-react';
-import { apiRequest, getStoredToken } from '../../lib/api.ts';
+import { apiRequest } from '../../lib/api.ts';
+import { exportJsonBackup } from '../../lib/firestore-service.ts';
 import type { EmailLogEntry, StaffMember } from '../../types.ts';
 
 export function TeamAndEmailsSection() {
@@ -55,22 +56,18 @@ export function TeamAndEmailsSection() {
     }
   };
 
-  const handleDownloadSql = async () => {
+  const handleDownloadBackup = async () => {
     try {
-      const token = getStoredToken();
-      const res = await fetch('/api/supabase-schema', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      const sql = await res.text();
-      const blob = new Blob([sql], { type: 'text/sql;charset=utf-8;' });
+      const json = await exportJsonBackup();
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'fibraclient_supabase_schema.sql';
+      a.download = `fibraclient_firebase_backup_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
-      setError('No se pudo descargar el esquema SQL.');
+      setError('No se pudo exportar el respaldo JSON de Firebase.');
     }
   };
 
@@ -78,20 +75,20 @@ export function TeamAndEmailsSection() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold text-slate-900">Equipo, correos y SQL</h2>
+          <h2 className="text-xl font-semibold text-slate-900">Equipo, correos y datos</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Gestiona accesos de administradores/técnicos, revisa claves enviadas y descarga el esquema SQL para Supabase.
+            Gestiona accesos de administradores/técnicos en Firebase, revisa claves enviadas y descarga respaldo JSON.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => void handleDownloadSql()}
+            onClick={() => void handleDownloadBackup()}
             className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 whitespace-nowrap"
           >
             <Database className="w-3.5 h-3.5" />
-            <span>Descargar SQL Supabase</span>
+            <span>Respaldo JSON Firebase</span>
           </button>
           <button
             type="button"

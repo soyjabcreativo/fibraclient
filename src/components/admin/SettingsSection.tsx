@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Database, RefreshCw, Trash2 } from 'lucide-react';
-import { apiRequest, getStoredToken } from '../../lib/api.ts';
+import { apiRequest } from '../../lib/api.ts';
+import { exportJsonBackup } from '../../lib/firestore-service.ts';
 
 interface SettingsStats {
   clients: number;
@@ -96,22 +97,18 @@ export function SettingsSection({ onDataChanged }: SettingsSectionProps) {
     }
   };
 
-  const handleDownloadSql = async () => {
+  const handleDownloadBackup = async () => {
     try {
-      const token = getStoredToken();
-      const res = await fetch('/api/supabase-schema', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      const sql = await res.text();
-      const blob = new Blob([sql], { type: 'text/sql;charset=utf-8;' });
+      const json = await exportJsonBackup();
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'fibraclient_supabase_schema.sql';
+      a.download = `fibraclient_firebase_backup_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
-      setError('No se pudo descargar el esquema SQL.');
+      setError('No se pudo exportar el respaldo JSON de Firebase.');
     }
   };
 
@@ -121,7 +118,7 @@ export function SettingsSection({ onDataChanged }: SettingsSectionProps) {
         <div>
           <h2 className="text-xl font-semibold text-slate-900">Configuración del sistema</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Gestiona datos demo, purga selectiva o total para iniciar desde cero, y respaldo del esquema SQL.
+            Gestiona datos demo, purga selectiva o total en Firebase Firestore y respaldo JSON completo.
           </p>
         </div>
         <button
@@ -209,11 +206,11 @@ export function SettingsSection({ onDataChanged }: SettingsSectionProps) {
             </button>
             <button
               type="button"
-              onClick={() => void handleDownloadSql()}
+              onClick={() => void handleDownloadBackup()}
               className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg"
             >
               <Database className="w-4 h-4" />
-              <span>Descargar SQL Supabase</span>
+              <span>Respaldo JSON Firebase</span>
             </button>
           </div>
         </div>

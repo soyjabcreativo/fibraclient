@@ -1,0 +1,306 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator identity mapped by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "createdAt", "updatedAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Synced Firebase Auth user profile record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "tecnico", "cliente"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "role", "createdAt", "updatedAt"]
+    },
+    "StaffAccount": {
+      "title": "StaffAccount",
+      "description": "Staff or field technician account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["admin", "tecnico"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "username", "fullName", "email", "phone", "role", "active", "createdAt", "updatedAt"]
+    },
+    "InternetPlan": {
+      "title": "InternetPlan",
+      "description": "Fiber internet service plan catalog item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "speedMbps": { "type": "integer" },
+        "priceUsd": { "type": "number" },
+        "description": { "type": "string", "maxLength": 400 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "speedMbps", "priceUsd", "description", "active", "createdAt", "updatedAt"]
+    },
+    "ClientRecord": {
+      "title": "ClientRecord",
+      "description": "ISP subscriber record with recurring monthly cutoff day (1-31).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "nombre": { "type": "string", "maxLength": 100 },
+        "apellido": { "type": "string", "maxLength": 100 },
+        "cedula": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 200 },
+        "direccion": { "type": "string", "maxLength": 300 },
+        "telefono": { "type": "string", "maxLength": 40 },
+        "planId": { "type": "integer" },
+        "fechaInstalacion": { "type": "string", "maxLength": 32 },
+        "fechaCorte": { "type": "string", "maxLength": 32 },
+        "estado": { "type": "string", "enum": ["activo", "mora", "suspendido", "por_instalar"] },
+        "mustChangePassword": { "type": "boolean" },
+        "tempPasswordPreview": { "type": "string", "maxLength": 64 },
+        "saldoUsd": { "type": "number" },
+        "ultimoPago": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "nombre",
+        "apellido",
+        "cedula",
+        "email",
+        "direccion",
+        "telefono",
+        "fechaInstalacion",
+        "fechaCorte",
+        "estado",
+        "mustChangePassword",
+        "saldoUsd",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InstallationOrder": {
+      "title": "InstallationOrder",
+      "description": "Field technician installation order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "orderCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "clientId": { "type": "integer" },
+        "clientName": { "type": "string", "maxLength": 180 },
+        "clientEmail": { "type": "string", "maxLength": 200 },
+        "cedula": { "type": "string", "maxLength": 24 },
+        "telefono": { "type": "string", "maxLength": 40 },
+        "direccion": { "type": "string", "maxLength": 300 },
+        "planName": { "type": "string", "maxLength": 120 },
+        "scheduledDate": { "type": "string", "maxLength": 32 },
+        "estado": { "type": "string", "enum": ["disponible", "asignada", "en_progreso", "completada", "cancelada"] },
+        "technicianId": { "type": "integer" },
+        "technicianName": { "type": "string", "maxLength": 120 },
+        "technicianEmail": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "ontSerial": { "type": "string", "maxLength": 80 },
+        "signalDbm": { "type": "string", "maxLength": 40 },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "orderCode",
+        "clientName",
+        "cedula",
+        "telefono",
+        "direccion",
+        "planName",
+        "scheduledDate",
+        "estado",
+        "notes",
+        "ontSerial",
+        "signalDbm",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Reconciled BDV payment transaction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "clientId": { "type": "integer" },
+        "clientEmail": { "type": "string", "maxLength": 200 },
+        "cedula": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "clientName": { "type": "string", "maxLength": 180 },
+        "planName": { "type": "string", "maxLength": 120 },
+        "amountUsd": { "type": "number" },
+        "amountBs": { "type": "number" },
+        "exchangeRateUsed": { "type": "number" },
+        "rateType": { "type": "string", "enum": ["BCV", "BINANCE", "EURO"] },
+        "method": { "type": "string", "maxLength": 40 },
+        "reference": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "bankOrigin": { "type": "string", "maxLength": 10 },
+        "phoneOrigin": { "type": "string", "maxLength": 32 },
+        "bdvStatus": { "type": "string", "maxLength": 32 },
+        "bdvResponseCode": { "type": "string", "maxLength": 10 },
+        "bdvTransactionId": { "type": "string", "maxLength": 64 },
+        "paidAt": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "clientId",
+        "cedula",
+        "clientName",
+        "planName",
+        "amountUsd",
+        "amountBs",
+        "exchangeRateUsed",
+        "rateType",
+        "method",
+        "reference",
+        "bankOrigin",
+        "phoneOrigin",
+        "bdvStatus",
+        "bdvResponseCode",
+        "bdvTransactionId",
+        "paidAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FinancialTransaction": {
+      "title": "FinancialTransaction",
+      "description": "Financial ledger income or expense entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "type": { "type": "string", "enum": ["ingreso", "egreso"] },
+        "category": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "amountUsd": { "type": "number" },
+        "amountBs": { "type": "number" },
+        "reference": { "type": "string", "maxLength": 64 },
+        "date": { "type": "string", "minLength": 7, "maxLength": 32 },
+        "paymentId": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "category", "description", "amountUsd", "amountBs", "reference", "date", "createdAt", "updatedAt"]
+    },
+    "ExchangeRate": {
+      "title": "ExchangeRate",
+      "description": "Daily VES exchange rates for BCV USD, Binance USDT, and EUR.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "bcvUsd": { "type": "number" },
+        "binanceUsdt": { "type": "number" },
+        "euroVes": { "type": "number" },
+        "source": { "type": "string", "maxLength": 160 },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bcvUsd", "binanceUsdt", "euroVes", "source", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "Key-value application setting or seed sentinel flag.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "value": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "value", "createdAt", "updatedAt"]
+    },
+    "EmailLog": {
+      "title": "EmailLog",
+      "description": "Simulated credential email outbox audit log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "clientId": { "type": "integer" },
+        "toEmail": { "type": "string", "maxLength": 200 },
+        "cedula": { "type": "string", "maxLength": 24 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "bodyPreview": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "maxLength": 40 },
+        "sentAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "toEmail", "cedula", "subject", "bodyPreview", "status", "sentAt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin UIDs."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Synced Firebase Auth user records."
+    },
+    "/staff_accounts/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffAccount" },
+      "description": "Internal admin and technician accounts."
+    },
+    "/internet_plans/{planId}": {
+      "schema": { "$ref": "#/entities/InternetPlan" },
+      "description": "Public ISP service plan catalog."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientRecord" },
+      "description": "Subscriber PII and billing cycle records."
+    },
+    "/installation_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/InstallationOrder" },
+      "description": "Field installation work orders."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "BDV reconciled payment records."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/FinancialTransaction" },
+      "description": "Financial ledger entries."
+    },
+    "/exchange_rates/{rateId}": {
+      "schema": { "$ref": "#/entities/ExchangeRate" },
+      "description": "Current and historical currency exchange rates."
+    },
+    "/app_settings/{settingKey}": {
+      "schema": { "$ref": "#/entities/AppSetting" },
+      "description": "Application flags and counters."
+    },
+    "/email_outbox/{emailId}": {
+      "schema": { "$ref": "#/entities/EmailLog" },
+      "description": "Credential email dispatch audit log."
+    }
+  }
+}

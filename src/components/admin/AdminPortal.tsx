@@ -40,6 +40,7 @@ import { PWAInstallButton } from '../PWAInstallPrompt.tsx';
 interface AdminPortalProps {
   user: SessionUser;
   onLogout: () => void;
+  onSwitchPreview?: (role: 'tecnico' | 'cliente') => void;
 }
 
 type AdminSection =
@@ -59,11 +60,11 @@ const NAV_ITEMS: Array<{ id: AdminSection; label: string; icon: React.ComponentT
   { id: 'finanzas', label: 'Finanzas', icon: BarChart3 },
   { id: 'bdv', label: 'Pagos BDV', icon: CreditCard },
   { id: 'instalaciones', label: 'Instalaciones', icon: Wrench },
-  { id: 'equipo', label: 'Equipo y SQL', icon: Shield },
+  { id: 'equipo', label: 'Equipo y datos', icon: Shield },
   { id: 'configuracion', label: 'Configuración', icon: Settings },
 ];
 
-export function AdminPortal({ user, onLogout }: AdminPortalProps) {
+export function AdminPortal({ user, onLogout, onSwitchPreview }: AdminPortalProps) {
   const [section, setSection] = useState<AdminSection>('resumen');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -174,6 +175,24 @@ export function AdminPortal({ user, onLogout }: AdminPortalProps) {
         </nav>
 
         <div className="p-4 border-t border-slate-800 space-y-3">
+          {onSwitchPreview && (
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => onSwitchPreview('tecnico')}
+                className="px-2 py-1.5 text-[11px] font-medium text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap"
+              >
+                Vista Técnico
+              </button>
+              <button
+                type="button"
+                onClick={() => onSwitchPreview('cliente')}
+                className="px-2 py-1.5 text-[11px] font-medium text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap"
+              >
+                Vista Cliente
+              </button>
+            </div>
+          )}
           <div className="text-xs">
             <div className="font-medium text-white truncate">{user.fullName}</div>
             <div className="text-slate-400 truncate">{user.identifier}</div>
@@ -221,7 +240,31 @@ export function AdminPortal({ user, onLogout }: AdminPortalProps) {
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-slate-800">
+            <div className="p-4 border-t border-slate-800 space-y-2">
+              {onSwitchPreview && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      onSwitchPreview('tecnico');
+                    }}
+                    className="py-1.5 text-[11px] font-medium bg-slate-800/80 rounded-lg"
+                  >
+                    Vista Técnico
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      onSwitchPreview('cliente');
+                    }}
+                    className="py-1.5 text-[11px] font-medium bg-slate-800/80 rounded-lg"
+                  >
+                    Vista Cliente
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={onLogout}

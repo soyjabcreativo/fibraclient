@@ -1,0 +1,429 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny everything unless explicitly allowed
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- HARDENED GLOBAL HELPERS ----------
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function hasEmail(targetEmail) {
+      return isVerified()
+        && targetEmail is string
+        && targetEmail.size() > 0
+        && request.auth.token.email.lower() == targetEmail.lower();
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email.lower() == 'jaliznetwork@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalInt(data, field) {
+      return !(field in data) || data[field] == null || data[field] is int;
+    }
+
+    function hasValidTimestamps(data) {
+      return data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isCreateTimestampValid(data) {
+      return data.createdAt == request.time && data.updatedAt == request.time;
+    }
+
+    function isUpdateTimestampValid() {
+      return incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    // ---------- ENTITY VALIDATORS ----------
+
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == uid
+        && isValidString(data.email, 3, 200)
+        && isValidString(data.name, 0, 120)
+        && hasValidTimestamps(data);
+    }
+
+    function isValidUserAccount(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == uid
+        && isValidString(data.email, 3, 200)
+        && isValidString(data.name, 0, 120)
+        && data.role in ['admin', 'tecnico', 'cliente']
+        && hasValidTimestamps(data);
+    }
+
+    function isValidStaffAccount(data) {
+      return data.keys().hasAll(['id', 'username', 'fullName', 'email', 'phone', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'username', 'fullName', 'email', 'phone', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && isValidString(data.username, 2, 64)
+        && isValidString(data.fullName, 2, 120)
+        && isValidString(data.email, 3, 200)
+        && isValidString(data.phone, 0, 40)
+        && data.role in ['admin', 'tecnico']
+        && data.active is bool
+        && hasValidTimestamps(data);
+    }
+
+    function isValidInternetPlan(data) {
+      return data.keys().hasAll(['id', 'name', 'speedMbps', 'priceUsd', 'description', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'speedMbps', 'priceUsd', 'description', 'active', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && isValidString(data.name, 2, 100)
+        && data.speedMbps is int && data.speedMbps > 0 && data.speedMbps <= 100000
+        && data.priceUsd is number && data.priceUsd > 0 && data.priceUsd <= 100000
+        && isValidString(data.description, 0, 400)
+        && data.active is bool
+        && hasValidTimestamps(data);
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll([
+          'id', 'nombre', 'apellido', 'cedula', 'email', 'direccion', 'telefono',
+          'fechaInstalacion', 'fechaCorte', 'estado', 'mustChangePassword', 'saldoUsd',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'nombre', 'apellido', 'cedula', 'email', 'direccion', 'telefono',
+          'planId', 'fechaInstalacion', 'fechaCorte', 'estado', 'mustChangePassword',
+          'tempPasswordPreview', 'saldoUsd', 'ultimoPago', 'createdAt', 'updatedAt'
+        ])
+        && data.id is int && data.id > 0
+        && isValidString(data.nombre, 0, 100)
+        && isValidString(data.apellido, 0, 100)
+        && isValidString(data.cedula, 4, 24)
+        && isValidString(data.email, 0, 200)
+        && isValidString(data.direccion, 0, 300)
+        && isValidString(data.telefono, 0, 40)
+        && isValidOptionalInt(data, 'planId')
+        && isValidString(data.fechaInstalacion, 0, 32)
+        && isValidString(data.fechaCorte, 0, 32)
+        && data.estado in ['activo', 'mora', 'suspendido', 'por_instalar']
+        && data.mustChangePassword is bool
+        && (!('tempPasswordPreview' in data) || data.tempPasswordPreview == null || isValidString(data.tempPasswordPreview, 0, 64))
+        && data.saldoUsd is number && data.saldoUsd >= 0 && data.saldoUsd <= 1000000
+        && (!('ultimoPago' in data) || data.ultimoPago == null || isValidString(data.ultimoPago, 0, 32))
+        && hasValidTimestamps(data);
+    }
+
+    function isValidInstallationOrder(data) {
+      return data.keys().hasAll([
+          'id', 'orderCode', 'clientName', 'cedula', 'telefono', 'direccion',
+          'planName', 'scheduledDate', 'estado', 'notes', 'ontSerial', 'signalDbm',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orderCode', 'clientId', 'clientName', 'clientEmail', 'cedula',
+          'telefono', 'direccion', 'planName', 'scheduledDate', 'estado',
+          'technicianId', 'technicianName', 'technicianEmail', 'notes', 'ontSerial',
+          'signalDbm', 'completedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is int && data.id > 0
+        && isValidString(data.orderCode, 3, 40)
+        && isValidOptionalInt(data, 'clientId')
+        && isValidString(data.clientName, 1, 180)
+        && isValidOptionalString(data, 'clientEmail', 200)
+        && isValidString(data.cedula, 0, 24)
+        && isValidString(data.telefono, 0, 40)
+        && isValidString(data.direccion, 0, 300)
+        && isValidString(data.planName, 0, 120)
+        && isValidString(data.scheduledDate, 0, 32)
+        && data.estado in ['disponible', 'asignada', 'en_progreso', 'completada', 'cancelada']
+        && isValidOptionalInt(data, 'technicianId')
+        && (!('technicianName' in data) || data.technicianName == null || isValidString(data.technicianName, 0, 120))
+        && (!('technicianEmail' in data) || data.technicianEmail == null || isValidString(data.technicianEmail, 0, 200))
+        && isValidString(data.notes, 0, 1000)
+        && isValidString(data.ontSerial, 0, 80)
+        && isValidString(data.signalDbm, 0, 40)
+        && (!('completedAt' in data) || data.completedAt == null || isValidString(data.completedAt, 0, 40))
+        && hasValidTimestamps(data);
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'id', 'clientId', 'cedula', 'clientName', 'planName', 'amountUsd', 'amountBs',
+          'exchangeRateUsed', 'rateType', 'method', 'reference', 'bankOrigin',
+          'phoneOrigin', 'bdvStatus', 'bdvResponseCode', 'bdvTransactionId',
+          'paidAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'clientId', 'clientEmail', 'cedula', 'clientName', 'planName',
+          'amountUsd', 'amountBs', 'exchangeRateUsed', 'rateType', 'method',
+          'reference', 'bankOrigin', 'phoneOrigin', 'bdvStatus', 'bdvResponseCode',
+          'bdvTransactionId', 'paidAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is int && data.id > 0
+        && data.clientId is int && data.clientId > 0
+        && isValidOptionalString(data, 'clientEmail', 200)
+        && isValidString(data.cedula, 4, 24)
+        && isValidString(data.clientName, 1, 180)
+        && isValidString(data.planName, 0, 120)
+        && data.amountUsd is number && data.amountUsd > 0 && data.amountUsd <= 1000000
+        && data.amountBs is number && data.amountBs > 0 && data.amountBs <= 1000000000
+        && data.exchangeRateUsed is number && data.exchangeRateUsed > 0
+        && data.rateType in ['BCV', 'BINANCE', 'EURO']
+        && isValidString(data.method, 2, 40)
+        && isValidString(data.reference, 4, 32)
+        && isValidString(data.bankOrigin, 0, 10)
+        && isValidString(data.phoneOrigin, 0, 32)
+        && isValidString(data.bdvStatus, 1, 32)
+        && isValidString(data.bdvResponseCode, 1, 10)
+        && isValidString(data.bdvTransactionId, 1, 64)
+        && isValidString(data.paidAt, 4, 32)
+        && hasValidTimestamps(data);
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'id', 'type', 'category', 'description', 'amountUsd', 'amountBs',
+          'reference', 'date', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'type', 'category', 'description', 'amountUsd', 'amountBs',
+          'reference', 'date', 'paymentId', 'createdAt', 'updatedAt'
+        ])
+        && data.id is int && data.id > 0
+        && data.type in ['ingreso', 'egreso']
+        && isValidString(data.category, 2, 100)
+        && isValidString(data.description, 2, 300)
+        && data.amountUsd is number && data.amountUsd > 0 && data.amountUsd <= 1000000
+        && data.amountBs is number && data.amountBs >= 0 && data.amountBs <= 1000000000
+        && isValidString(data.reference, 0, 64)
+        && isValidString(data.date, 7, 32)
+        && isValidOptionalInt(data, 'paymentId')
+        && hasValidTimestamps(data);
+    }
+
+    function isValidExchangeRate(data) {
+      return data.keys().hasAll(['id', 'bcvUsd', 'binanceUsdt', 'euroVes', 'source', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'bcvUsd', 'binanceUsdt', 'euroVes', 'source', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && data.bcvUsd is number && data.bcvUsd > 0 && data.bcvUsd <= 1000000
+        && data.binanceUsdt is number && data.binanceUsdt > 0 && data.binanceUsdt <= 1000000
+        && data.euroVes is number && data.euroVes > 0 && data.euroVes <= 1000000
+        && isValidString(data.source, 0, 160)
+        && isValidString(data.updatedBy, 0, 120)
+        && hasValidTimestamps(data);
+    }
+
+    function isValidAppSetting(data) {
+      return data.keys().hasAll(['key', 'value', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['key', 'value', 'createdAt', 'updatedAt'])
+        && isValidString(data.key, 1, 80)
+        && isValidString(data.value, 0, 500)
+        && hasValidTimestamps(data);
+    }
+
+    function isValidEmailLog(data) {
+      return data.keys().hasAll(['id', 'toEmail', 'cedula', 'subject', 'bodyPreview', 'status', 'sentAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'clientId', 'toEmail', 'cedula', 'subject', 'bodyPreview', 'status', 'sentAt', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && isValidOptionalInt(data, 'clientId')
+        && isValidString(data.toEmail, 3, 200)
+        && isValidString(data.cedula, 0, 24)
+        && isValidString(data.subject, 1, 200)
+        && isValidString(data.bodyPreview, 0, 1000)
+        && isValidString(data.status, 1, 40)
+        && isValidString(data.sentAt, 4, 40)
+        && hasValidTimestamps(data);
+    }
+
+    // ---------- HEALTH CHECK ----------
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
+    // ---------- ADMINS ----------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminUser(incoming(), uid) && isCreateTimestampValid(incoming());
+      allow update: if isValidId(uid) && isAdmin() && isValidAdminUser(incoming(), uid) && isUpdateTimestampValid()
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'name', 'updatedAt']);
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // ---------- USERS (PII ISOLATED) ----------
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isVerified() && isValidUserAccount(incoming(), uid) && isCreateTimestampValid(incoming())
+        && (isAdmin() || (request.auth.uid == uid && incoming().role == 'cliente'));
+      allow update: if isValidId(uid) && isVerified() && isValidUserAccount(incoming(), uid) && isUpdateTimestampValid()
+        && incoming().uid == existing().uid
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'name', 'role', 'updatedAt']))
+          || (request.auth.uid == uid && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']))
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // ---------- STAFF ACCOUNTS (PII ISOLATED) ----------
+    match /staff_accounts/{staffId} {
+      allow get: if isValidId(staffId) && (isAdmin() || hasEmail(existing().email));
+      allow list: if isAdmin() || (isVerified() && existing().email == request.auth.token.email);
+      allow create: if isValidId(staffId) && isAdmin() && isValidStaffAccount(incoming()) && isCreateTimestampValid(incoming());
+      allow update: if isValidId(staffId) && isAdmin() && isValidStaffAccount(incoming()) && isUpdateTimestampValid()
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'fullName', 'email', 'phone', 'role', 'active', 'updatedAt']);
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    // ---------- INTERNET PLANS (PUBLIC CATALOG) ----------
+    match /internet_plans/{planId} {
+      allow get: if isValidId(planId);
+      allow list: if true;
+      allow create: if isValidId(planId) && isAdmin() && isValidInternetPlan(incoming()) && isCreateTimestampValid(incoming());
+      allow update: if isValidId(planId) && isAdmin() && isValidInternetPlan(incoming()) && isUpdateTimestampValid()
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'speedMbps', 'priceUsd', 'description', 'active', 'updatedAt']);
+      allow delete: if isValidId(planId) && isAdmin();
+    }
+
+    // ---------- CLIENTS (PII ISOLATED) ----------
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && (isAdmin() || hasEmail(existing().email));
+      allow list: if isAdmin() || (isVerified() && existing().email == request.auth.token.email);
+      allow create: if isValidId(clientId) && isAdmin() && isValidClient(incoming()) && isCreateTimestampValid(incoming());
+      allow update: if isValidId(clientId) && isAdmin() && isValidClient(incoming()) && isUpdateTimestampValid()
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nombre', 'apellido', 'cedula', 'email', 'direccion', 'telefono',
+          'planId', 'fechaInstalacion', 'fechaCorte', 'estado', 'mustChangePassword',
+          'tempPasswordPreview', 'saldoUsd', 'ultimoPago', 'updatedAt'
+        ]);
+      allow delete: if isValidId(clientId) && isAdmin();
+    }
+
+    // ---------- INSTALLATION ORDERS ----------
+    match /installation_orders/{orderId} {
+      allow get: if isValidId(orderId) && isVerified() && (
+        isAdmin()
+        || existing().estado == 'disponible'
+        || hasEmail(existing().technicianEmail)
+        || hasEmail(existing().clientEmail)
+      );
+      allow list: if isAdmin()
+        || (isVerified() && (existing().estado == 'disponible' || existing().technicianEmail == request.auth.token.email || existing().clientEmail == request.auth.token.email));
+      allow create: if isValidId(orderId) && isAdmin() && isValidInstallationOrder(incoming()) && isCreateTimestampValid(incoming());
+      allow update: if isValidId(orderId) && isValidInstallationOrder(incoming()) && isUpdateTimestampValid()
+        && incoming().id == existing().id
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'clientId', 'clientName', 'clientEmail', 'cedula', 'telefono', 'direccion',
+            'planName', 'scheduledDate', 'estado', 'technicianId', 'technicianName',
+            'technicianEmail', 'notes', 'ontSerial', 'signalDbm', 'completedAt', 'updatedAt'
+          ]))
+          || (
+            isVerified()
+            && !(existing().estado in ['completada', 'cancelada'])
+            && (existing().estado == 'disponible' || hasEmail(existing().technicianEmail))
+            && hasEmail(incoming().technicianEmail)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'estado', 'technicianId', 'technicianName', 'technicianEmail',
+              'notes', 'ontSerial', 'signalDbm', 'completedAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // ---------- PAYMENTS (PII ISOLATED) ----------
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || hasEmail(existing().clientEmail));
+      allow list: if isAdmin() || (isVerified() && existing().clientEmail == request.auth.token.email);
+      allow create: if isValidId(paymentId) && isAdmin() && isValidPayment(incoming()) && isCreateTimestampValid(incoming())
+        && existsAfter(/databases/$(database)/documents/clients/$(string(incoming().clientId)));
+      allow update: if isValidId(paymentId) && isAdmin() && isValidPayment(incoming()) && isUpdateTimestampValid()
+        && incoming().id == existing().id
+        && incoming().clientId == existing().clientId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['bdvStatus', 'bdvResponseCode', 'updatedAt']);
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    // ---------- FINANCIAL TRANSACTIONS (ADMIN ONLY) ----------
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(txId) && isAdmin() && isValidTransaction(incoming()) && isCreateTimestampValid(incoming());
+      allow update: if isValidId(txId) && isAdmin() && isValidTransaction(incoming()) && isUpdateTimestampValid()
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'category', 'description', 'amountUsd', 'amountBs', 'reference', 'date', 'paymentId', 'updatedAt']);
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+
+    // ---------- EXCHANGE RATES (PUBLIC READ, ADMIN WRITE) ----------
+    match /exchange_rates/{rateId} {
+      allow get: if isValidId(rateId);
+      allow list: if true;
+      allow create: if isValidId(rateId) && isAdmin() && isValidExchangeRate(incoming()) && isCreateTimestampValid(incoming());
+      allow update: if isValidId(rateId) && isAdmin() && isValidExchangeRate(incoming()) && isUpdateTimestampValid()
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['bcvUsd', 'binanceUsdt', 'euroVes', 'source', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(rateId) && isAdmin();
+    }
+
+    // ---------- APP SETTINGS (ADMIN ONLY) ----------
+    match /app_settings/{settingKey} {
+      allow get: if isValidId(settingKey) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(settingKey) && isAdmin() && isValidAppSetting(incoming()) && isCreateTimestampValid(incoming());
+      allow update: if isValidId(settingKey) && isAdmin() && isValidAppSetting(incoming()) && isUpdateTimestampValid()
+        && incoming().key == existing().key
+        && incoming().diff(existing()).affectedKeys().hasOnly(['value', 'updatedAt']);
+      allow delete: if isValidId(settingKey) && isAdmin();
+    }
+
+    // ---------- EMAIL OUTBOX (ADMIN ONLY) ----------
+    match /email_outbox/{emailId} {
+      allow get: if isValidId(emailId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(emailId) && isAdmin() && isValidEmailLog(incoming()) && isCreateTimestampValid(incoming());
+      allow update: if isValidId(emailId) && isAdmin() && isValidEmailLog(incoming()) && isUpdateTimestampValid()
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(emailId) && isAdmin();
+    }
+  }
+}
