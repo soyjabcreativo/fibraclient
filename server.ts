@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { and, count, desc, eq, ilike, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { createServer as createViteServer } from 'vite';
 import { db } from './src/db/index.ts';
 import {
   appSettings,
@@ -1948,10 +1947,19 @@ app.post('/api/settings/load-demo', requireRole('admin'), async (_req, res) => {
   }
 });
 
-// Downloadable Supabase-compatible SQL Schema endpoint
+// Downloadable Supabase-compatible SQL Schema endpoint (synced with src/db/schema.ts)
 app.get('/api/supabase-schema', requireRole('admin'), (_req, res) => {
   const sqlSchema = `-- FIBRACLIENT — Esquema PostgreSQL compatible con Supabase
-CREATE TABLE internet_plans (
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  uid TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'admin',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS internet_plans (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
   speed_mbps INTEGER NOT NULL,
@@ -1961,7 +1969,7 @@ CREATE TABLE internet_plans (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE TABLE staff_accounts (
+CREATE TABLE IF NOT EXISTS staff_accounts (
   id SERIAL PRIMARY KEY,
   username TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
@@ -1973,7 +1981,7 @@ CREATE TABLE staff_accounts (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE TABLE clients (
+CREATE TABLE IF NOT EXISTS clients (
   id SERIAL PRIMARY KEY,
   nombre TEXT NOT NULL,
   apellido TEXT NOT NULL,
@@ -1981,21 +1989,22 @@ CREATE TABLE clients (
   email TEXT NOT NULL,
   direccion TEXT NOT NULL,
   telefono TEXT NOT NULL,
-  plan_id INTEGER NOT NULL REFERENCES internet_plans(id),
+  plan_id INTEGER REFERENCES internet_plans(id) ON DELETE SET NULL,
   fecha_instalacion TEXT NOT NULL DEFAULT '',
   fecha_corte TEXT NOT NULL DEFAULT '', -- Día recurrente del mes (1-31)
   estado TEXT NOT NULL DEFAULT 'activo',
   password_hash TEXT NOT NULL,
+  temp_password_preview TEXT,
   must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
   saldo_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
   ultimo_pago TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX idx_clients_cedula ON clients(cedula);
-CREATE INDEX idx_clients_estado ON clients(estado);
+CREATE INDEX IF NOT EXISTS idx_clients_cedula ON clients(cedula);
+CREATE INDEX IF NOT EXISTS idx_clients_estado ON clients(estado);
 
-CREATE TABLE installation_orders (
+CREATE TABLE IF NOT EXISTS installation_orders (
   id SERIAL PRIMARY KEY,
   order_code TEXT NOT NULL UNIQUE,
   client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
@@ -2015,7 +2024,7 @@ CREATE TABLE installation_orders (
   completed_at TIMESTAMPTZ
 );
 
-CREATE TABLE payments (
+CREATE TABLE IF NOT EXISTS payments (
   id SERIAL PRIMARY KEY,
   client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
   cedula TEXT NOT NULL,
@@ -2036,7 +2045,7 @@ CREATE TABLE payments (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE TABLE transactions (
+CREATE TABLE IF NOT EXISTS transactions (
   id SERIAL PRIMARY KEY,
   type TEXT NOT NULL CHECK (type IN ('ingreso', 'egreso')),
   category TEXT NOT NULL,
@@ -2049,14 +2058,31 @@ CREATE TABLE transactions (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE TABLE exchange_rates (
+CREATE TABLE IF NOT EXISTS exchange_rates (
   id SERIAL PRIMARY KEY,
   bcv_usd DOUBLE PRECISION NOT NULL,
   binance_usdt DOUBLE PRECISION NOT NULL,
   euro_ves DOUBLE PRECISION NOT NULL,
-  source TEXT NOT NULL DEFAULT 'BCV / Binance',
-  updated_by TEXT NOT NULL DEFAULT 'admin',
+  source TEXT NOT NULL DEFAULT 'Referencia inicial',
+  updated_by TEXT NOT NULL DEFAULT 'sistema',
   updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS email_outbox (
+  id SERIAL PRIMARY KEY,
+  client_id INTEGER REFERENCES clients(id) ON DELETE CASCADE,
+  to_email TEXT NOT NULL,
+  cedula TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body_preview TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'enviado_demo',
+  sent_at TIMESTAMPTZ DEFAULT NOW()
 );`;
 
   res.setHeader('Content-Type', 'text/sql; charset=utf-8');
@@ -2077,6 +2103,7 @@ async function startServer() {
   const isProd = process.env['NODE_ENV'] === 'production';
 
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -2095,7 +2122,12 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Error al iniciar el servidor:', err);
-  process.exit(1);
-});
+if (!process.env['VERCEL']) {
+  startServer().catch((err) => {
+    console.error('Error al iniciar el servidor:', err);
+    process.exit(1);
+  });
+}
+
+export { app };
+export default app;
