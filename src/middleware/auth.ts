@@ -21,8 +21,10 @@ export interface AuthRequest extends Request {
 function getSigningSecret(): string {
   const configured =
     process.env['SESSION_SECRET'] ||
+    process.env['SUPABASE_JWT_SECRET'] ||
     process.env['SQL_PASSWORD'] ||
     process.env['DATABASE_URL'] ||
+    process.env['POSTGRES_URL'] ||
     '';
   if (configured) {
     return crypto.createHash('sha256').update(`fibraclient:${configured}`).digest('hex');

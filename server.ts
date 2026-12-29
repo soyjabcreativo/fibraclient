@@ -43,6 +43,25 @@ const __dirname = path.dirname(__filename);
 const app = express();
 app.use(express.json({ limit: '10mb' }));
 
+// Lightweight health check for Vercel / Supabase diagnostics (exposes no secrets)
+app.get('/api/health', async (_req, res) => {
+  try {
+    const result = await db.execute(sql`SELECT 1 AS ok`);
+    res.json({
+      ok: true,
+      db: result ? 'connected' : 'unknown',
+      runtime: process.env['VERCEL'] ? 'vercel' : 'node',
+    });
+  } catch (err) {
+    console.error('Health check DB error:', err);
+    res.status(503).json({
+      ok: false,
+      db: 'error',
+      message: 'No se pudo conectar a PostgreSQL. Revisa las variables de entorno en Vercel.',
+    });
+  }
+});
+
 // Lazy seed middleware — runs only once on first /api/* call, never on server boot
 app.use('/api', async (_req, _res, next) => {
   await ensureSeedData();
