@@ -1,0 +1,6 @@
+{
+  "name": "FIBRACLIENT",
+  "description": "Sistema integral de gestión de clientes, facturación, conciliación de pagos BDV, órdenes de instalación para técnicos, tasas BCV/Binance/Euro y portal de autogestión para empresas de internet ISP.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
